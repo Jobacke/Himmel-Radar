@@ -1,4 +1,4 @@
-const CACHE_NAME = 'himmel-radar-v1.0.7';
+const CACHE_NAME = 'himmel-radar-v1.0.8';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,10 @@ const ASSETS = [
   './js/app.js',
   './manifest.webmanifest',
   './version.json',
+  './apple-touch-icon.png',
+  './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
   './icons/icon.svg'
 ];
 
