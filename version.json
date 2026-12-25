@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "date": "2026-12-25",
   "name": "Himmel-Radar",
-  "notes": "Erstveröffentlichung: Live-Himmel-Radar für beliebige Orte (iPhone GPS & Mac), Live-Flugzeuge, Rettungshubschrauber-Spotter, ISS-Tracker, Polarlicht-Index und Sichtungs-Logbuch"
+  "notes": "Cloudflare Worker (himmel-radar-relay.johannes-dd8.workers.dev) fest integriert inkl. automatischem OpenSky-Live-Fallback"
 }

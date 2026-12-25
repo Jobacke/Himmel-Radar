@@ -13,9 +13,8 @@
     logbook: 'himmel_radar_logbook_v1'
   };
 
-  // Optional: Nach dem Anlegen deines Cloudflare Workers hier fest eintragen,
-  // dann funktioniert radar.vjbackhaus.de sofort auf jedem neuen Gerät ohne Einrichtung!
-  const DEFAULT_RELAY_URL = '';
+  // Fest eingebauter kostenloser Cloudflare Worker für radar.vjbackhaus.de (iPhone & Mac)
+  const DEFAULT_RELAY_URL = 'https://himmel-radar-relay.johannes-dd8.workers.dev';
 
   const CAT = window.RADAR_CATALOG;
 
@@ -261,7 +260,7 @@
     const prefix3 = callsign.slice(0, 3).toUpperCase();
     const airline =
       CAT.airlines[prefix3] ||
-      (isRescueHeli ? 'Luftrettung / Rettungshubschrauber' : isHeli ? 'Hubschrauber' : '');
+      (isRescueHeli ? 'Luftrettung / Rettungshubschrauber' : isHeli ? 'Hubschrauber' : (raw.country || ''));
     const modelName = CAT.aircraftTypes[typeCode] || (typeCode ? `Typ ${typeCode}` : (isHeli ? 'Hubschrauber' : 'Flugzeug'));
 
     return {
@@ -442,20 +441,21 @@
 
   /* ---- Data Fetching: Live Flights (via Cloudflare Worker or Local Dev Server) ---- */
   function resolveFlightsEndpoint() {
+    const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+    if (isLocal && !localStorage.getItem(STORAGE_KEYS.relayUrl)) {
+      return '/api/flights';
+    }
     if (state.relayUrl) {
       return `${state.relayUrl}/flights`;
-    }
-    const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-    if (isLocal) {
-      return '/api/flights';
     }
     return null;
   }
 
   function resolveRoutesEndpoint() {
-    if (state.relayUrl) return `${state.relayUrl}/routes`;
     const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-    return isLocal ? '/api/routes' : null;
+    if (isLocal && !localStorage.getItem(STORAGE_KEYS.relayUrl)) return '/api/routes';
+    if (state.relayUrl) return `${state.relayUrl}/routes`;
+    return null;
   }
 
   async function fetchFlights() {
