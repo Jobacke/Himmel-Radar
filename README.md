@@ -1,4 +1,4 @@
-# Himmel-Radar (`v1.0.7`)
+# Himmel-Radar (`v1.0.9`)
 
 Dein persönliches **Live-Himmel-Radar** für **iPhone unterwegs** und **Mac** (`radar.vjbackhaus.de`): Live-Flugzeuge, Rettungshubschrauber-Spotter, ISS-Position, NOAA-Polarlicht-Index & Himmels-Sichtbarkeit für **jeden beliebigen Ort**.
 

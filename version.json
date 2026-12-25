@@ -1,6 +1,6 @@
 {
-  "version": "1.0.8",
+  "version": "1.0.9",
   "date": "2026-12-25",
   "name": "Himmel-Radar",
-  "notes": "Hochauflösende PNG Home-Screen-Icons (180x180, 192x192, 512x512) mit Radar, Jet & rotem Rettungshubschrauber-Symbol für iPhone & Mac"
+  "notes": "Fußzeilen-Link von „Board“ auf „Welt“ (welt.vjbackhaus.de) umgestellt"
 }
