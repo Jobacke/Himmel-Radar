@@ -2,15 +2,23 @@
    Himmel-Radar · Luftfahrt-Katalog (Airlines, Typen, Rettungshubschrauber)
    ========================================================================== */
 
-window.RADAR_VERSION = '1.0.2';
+window.RADAR_VERSION = '1.0.3';
 
 window.RADAR_CATALOG = {
-  // Standard-Orte zum schnellen Ausprobieren
+  // Standard-Orte zum schnellen Ausprobieren (inkl. Münchner Luftrettungs-Standorte)
   defaultPlaces: [
-    { id: 'munich', name: 'München', lat: 48.1351, lon: 11.5820, builtin: true },
     { id: 'muc', name: 'Flughafen MUC', lat: 48.3537, lon: 11.7750, builtin: true },
+    { id: 'harlaching', name: '🚑 Harlaching (Chr. 1)', fullName: 'Klinikum Harlaching · Christoph 1 (ADAC)', lat: 48.0871, lon: 11.5550, builtin: true, heliBase: true },
+    { id: 'grosshadern', name: '🚁 Großhadern (MUC 1)', fullName: 'Klinikum Großhadern · München 1 (Luftrettung)', lat: 48.1107, lon: 11.4694, builtin: true, heliBase: true },
+    { id: 'munich', name: 'München', lat: 48.1351, lon: 11.5820, builtin: true },
     { id: 'garmisch', name: 'Garmisch', lat: 47.4917, lon: 11.0955, builtin: true },
     { id: 'brenner', name: 'Brennerpass', lat: 47.0056, lon: 11.5050, builtin: true }
+  ],
+
+  // Feste Luftrettungs-Landeplätze für dezente H-Marker auf der Karte
+  heliBases: [
+    { id: 'harlaching', code: 'Christoph 1', org: 'ADAC Luftrettung · Klinikum Harlaching', lat: 48.0871, lon: 11.5550 },
+    { id: 'grosshadern', code: 'München 1', org: 'Luftrettung · Klinikum Großhadern', lat: 48.1107, lon: 11.4694 }
   ],
 
   // Bekannte Airlines (ICAO 3-Letter Callsign Prefix)

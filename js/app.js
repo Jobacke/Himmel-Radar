@@ -133,7 +133,11 @@
   function loadSavedPlaces() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.places) || 'null');
-      if (Array.isArray(raw) && raw.length > 0) return raw;
+      if (Array.isArray(raw) && raw.length > 0) {
+        // Neue eingebaute Orte (z. B. Harlaching & Großhadern) sauber ergänzen, eigene Favoriten behalten
+        const custom = raw.filter((p) => !p.builtin && !CAT.defaultPlaces.some((d) => d.id === p.id));
+        return [...CAT.defaultPlaces, ...custom];
+      }
     } catch {}
     return [...CAT.defaultPlaces];
   }
@@ -323,6 +327,7 @@
 
     rangeLayer = L.layerGroup().addTo(map);
     aircraftLayer = L.layerGroup().addTo(map);
+    renderHeliBaseMarkers();
 
     map.on('click', (ev) => {
       if (!state.pickMode) return;
@@ -340,6 +345,24 @@
     if (km <= 35) return 10;
     if (km <= 60) return 9;
     return 8;
+  }
+
+  function renderHeliBaseMarkers() {
+    if (!Array.isArray(CAT.heliBases)) return;
+    CAT.heliBases.forEach((base) => {
+      const icon = L.divIcon({
+        className: 'helibase-marker-wrap',
+        html: `<div class="helibase-pill" title="${escapeHtml(base.code)} — ${escapeHtml(base.org)}"><span class="helibase-h">H</span><span>${escapeHtml(base.code)}</span></div>`,
+        iconSize: [94, 22],
+        iconAnchor: [47, 11]
+      });
+      const m = L.marker([base.lat, base.lon], { icon, zIndexOffset: 240 }).addTo(map);
+      m.on('click', (ev) => {
+        L.DomEvent.stopPropagation(ev);
+        setRadarCenter(base.lat, base.lon, `${base.code} (${base.id === 'harlaching' ? 'Harlaching' : 'Großhadern'})`, true);
+        showToast(`🚁 Radar auf ${base.code} (${base.org}) zentriert`);
+      });
+    });
   }
 
   function renderRadarRings() {
@@ -658,16 +681,16 @@
   function renderPlaces() {
     el.placesGroup.innerHTML = state.places
       .map((p) => {
-        const isCurrent = Math.abs(p.lat - state.center.lat) < 0.01 && Math.abs(p.lon - state.center.lon) < 0.01;
+        const isCurrent = Math.abs(p.lat - state.center.lat) < 0.008 && Math.abs(p.lon - state.center.lon) < 0.008;
         return `
-          <button type="button" class="place-chip ${isCurrent ? 'active' : ''}" data-place-id="${escapeHtml(p.id)}">
+          <button type="button" class="place-chip ${p.heliBase ? 'heli-place' : ''} ${isCurrent ? 'active' : ''}" data-place-id="${escapeHtml(p.id)}" title="${escapeHtml(p.fullName || p.name)}">
             <span>${escapeHtml(p.name)}</span>
             ${p.builtin ? '' : `<span class="del-place" data-del-place="${escapeHtml(p.id)}" title="Favorit entfernen">×</span>`}
           </button>`;
       })
       .join('');
 
-    el.locationSummary.textContent = `Standort: ${state.center.name} · Radius ${state.radiusKm} km`;
+    el.locationSummary.textContent = `${state.center.name} · ${state.radiusKm} km`;
   }
 
   function renderAllFlightViews() {
@@ -684,7 +707,7 @@
   function renderHudChips() {
     const helis = state.aircraft.filter((a) => a.isHeli);
     const emergencies = state.aircraft.filter((a) => a.isEmergency);
-    el.hudCountChip.textContent = `✈️ ${state.aircraft.length} Objekte`;
+    el.hudCountChip.textContent = `✈️ ${state.aircraft.length} ${state.aircraft.length === 1 ? 'Objekt' : 'Objekte'}`;
     el.hudHeliChip.hidden = helis.length === 0;
     el.hudHeliChip.textContent = `🚁 ${helis.length} ${helis.length === 1 ? 'Heli' : 'Helis'}`;
     el.hudEmergencyChip.hidden = emergencies.length === 0;

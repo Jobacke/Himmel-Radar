@@ -1,6 +1,6 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "date": "2026-12-25",
   "name": "Himmel-Radar",
-  "notes": "Direkter Live-Abruf über avioadsb.org (inkl. Betreiber & Flugzeugtyp, ohne Proxy/Worker nötig) + Auto-Pause nach 5 Min. Inaktivität"
+  "notes": "Münchner Luftrettungs-Standorte Klinikum Harlaching (Christoph 1 / ADAC) & Klinikum Großhadern (München 1) als feste Orte + klickbare H-Landeplatz-Marker auf der Karte ergänzt"
 }
