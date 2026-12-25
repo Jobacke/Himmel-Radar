@@ -1,6 +1,6 @@
 {
-  "version": "1.0.9",
+  "version": "1.0.10",
   "date": "2026-12-25",
   "name": "Himmel-Radar",
-  "notes": "Fußzeilen-Link von „Board“ auf „Welt“ (welt.vjbackhaus.de) umgestellt"
+  "notes": "Tipp auf die Versionsnummer (Header & Footer) leert den Cache und lädt sofort die neueste Version neu"
 }

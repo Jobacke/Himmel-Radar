@@ -2,7 +2,7 @@
    Himmel-Radar · Luftfahrt-Katalog (Airlines, Typen, Rettungshubschrauber)
    ========================================================================== */
 
-window.RADAR_VERSION = '1.0.9';
+window.RADAR_VERSION = '1.0.10';
 
 window.RADAR_CATALOG = {
   // Standard-Orte zum schnellen Ausprobieren (inkl. oberbayerische Luftrettungs-Standorte)

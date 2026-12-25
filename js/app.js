@@ -1135,6 +1135,31 @@
     }
   }, 10 * 60 * 1000);
 
+  async function forceReloadNewestVersion() {
+    showToast('🔄 Lade neueste Himmel-Radar-Version…');
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.update().catch(() => {})));
+        await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
+      }
+    } catch {}
+    const u = new URL(window.location.href);
+    u.searchParams.set('reload', String(Date.now()));
+    window.location.replace(u.toString());
+  }
+
+  el.headerVersion?.addEventListener('click', forceReloadNewestVersion);
+  el.footerVersion?.addEventListener('click', forceReloadNewestVersion);
+  if (el.footerVersion) {
+    el.footerVersion.style.cursor = 'pointer';
+    el.footerVersion.title = 'Tippen zum sofortigen Neuladen';
+  }
+
   /* ---- Bootstrap ---- */
   function init() {
     el.headerVersion.textContent = `v${window.RADAR_VERSION}`;
