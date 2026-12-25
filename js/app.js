@@ -13,10 +13,10 @@
     logbook: 'himmel_radar_logbook_v1'
   };
 
-  // Optionales benutzerdefiniertes Relay (leer = direkter Live-Abruf über avioadsb.org!)
-  const DEFAULT_RELAY_URL = '';
-  const AUTO_REFRESH_MS = 15000;
-  const IDLE_PAUSE_MS = 5 * 60 * 1000;
+  // Fest eingebaute Vercel Live-API (adsb.lol -> OpenSky -> adsb.fi -> avioadsb)
+  const DEFAULT_RELAY_URL = 'https://himmel-radar.vercel.app';
+  const AUTO_REFRESH_MS = 10000;
+  const IDLE_PAUSE_MS = 10 * 60 * 1000;
   let lastUserActivity = Date.now();
   let lastFetchTs = 0;
 
@@ -509,8 +509,9 @@
 
   async function fetchFlights(force = false) {
     const now = Date.now();
-    // Respektiere 10s-Intervall der freien avioadsb.org-API
-    if (!force && !state.relayUrl && now - lastFetchTs < 9500) {
+    // Sanfter Cooldown gegen Doppel-Abrufe
+    const minInterval = state.relayUrl ? 3000 : 9500;
+    if (!force && now - lastFetchTs < minInterval) {
       return;
     }
     lastFetchTs = now;
@@ -1037,7 +1038,7 @@
     el.liveDot.classList.toggle('paused', !state.liveEnabled);
     el.liveLabel.textContent = state.liveEnabled ? 'LIVE' : 'PAUSE';
     if (state.liveEnabled) fetchFlights(true);
-    showToast(state.liveEnabled ? 'Live-Aktualisierung aktiv (alle 15 Sek.)' : 'Live-Aktualisierung pausiert');
+    showToast(state.liveEnabled ? 'Live-Aktualisierung aktiv (alle 10 Sek.)' : 'Live-Aktualisierung pausiert');
   });
 
   el.btnRefreshNow.addEventListener('click', () => {

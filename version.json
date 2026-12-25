@@ -1,6 +1,6 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "date": "2026-12-25",
   "name": "Himmel-Radar",
-  "notes": "Vercel Serverless API (/api/flights & /api/routes) für volle adsb.lol-Abdeckung in Bayern & München (inkl. automatischem Fallback auf OpenSky, adsb.fi & avioadsb)"
+  "notes": "Vercel Production API (himmel-radar.vercel.app) mit voller adsb.lol-Abdeckung (Bayern, MUC & Luftrettung) fest als Standard aktiviert"
 }
