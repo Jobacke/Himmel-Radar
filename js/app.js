@@ -227,14 +227,14 @@
     if (distKm > state.radiusKm * 1.12) return null;
 
     const onGround = raw.alt_baro === 'ground';
-    // Flughafen-Bodenfahrzeuge, Tower & stationäre Transponder ausblenden
+    // Nur echte Flughafen-Bodenfahrzeuge, Tower & Leer-Transponder ausblenden (startbereite Jets bleiben sichtbar!)
     const isGroundVehicle =
       category.startsWith('C') ||
       typeCode === 'TWR' ||
       typeCode === 'GND' ||
-      /^(TWR|TXL|FM\d|OPS|FIRE|RFF|GND)/i.test(callsign);
+      /^(TWR|TXL|FM\d|OPS|FIRE|RFF|GND|@+)/i.test(callsign);
     if (isGroundVehicle) return null;
-    if (onGround && (!raw.gs || raw.gs < 15)) return null;
+    if (onGround && !callsign && !reg) return null;
 
     const bearing = bearingDeg(state.center.lat, state.center.lon, raw.lat, raw.lon);
     const altFt = onGround ? 0 : (Number.isFinite(raw.alt_baro) ? raw.alt_baro : (Number.isFinite(raw.alt_geom) ? raw.alt_geom : null));
@@ -344,7 +344,8 @@
     if (km <= 15) return 11;
     if (km <= 35) return 10;
     if (km <= 60) return 9;
-    return 8;
+    if (km <= 100) return 8;
+    return 7;
   }
 
   function renderHeliBaseMarkers() {

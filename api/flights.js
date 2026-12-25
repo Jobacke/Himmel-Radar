@@ -1,9 +1,7 @@
 /**
  * Himmel-Radar · Vercel Serverless Live-Flight API (/api/flights)
- * Priorität: 1. adsb.lol (beste Bayern-/MUC-/Heli-Abdeckung)
- *            2. opendata.adsb.fi
- *            3. OpenSky Network (automatisch normiert)
- *            4. avioadsb.org (Fallback)
+ * Verschmilzt adsb.lol + OpenSky Network parallel für maximale Abdeckung
+ * in Bayern, rund um MUC und bei tief fliegenden Rettungshubschraubern.
  */
 
 function setCors(res) {
@@ -30,7 +28,7 @@ async function fetchJsonWithTimeout(url, timeoutMs = 4000) {
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       'Accept': 'application/json',
-      'User-Agent': 'Himmel-Radar/1.0.4 (https://radar.vjbackhaus.de)'
+      'User-Agent': 'Himmel-Radar/1.0.6 (https://radar.vjbackhaus.de)'
     }
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -46,13 +44,13 @@ async function fetchOpenSky(lat, lon, distNm) {
     `lamin=${(lat - dLat).toFixed(4)}&lamax=${(lat + dLat).toFixed(4)}` +
     `&lomin=${(lon - dLon).toFixed(4)}&lomax=${(lon + dLon).toFixed(4)}`;
 
-  const data = await fetchJsonWithTimeout(url, 4500);
+  const data = await fetchJsonWithTimeout(url, 4200);
   const states = Array.isArray(data.states) ? data.states : [];
-  const ac = states
+  return states
     .filter((s) => Number.isFinite(s[5]) && Number.isFinite(s[6]))
     .map((s) => ({
-      hex: s[0] || '',
-      flight: (s[1] || '').trim(),
+      hex: String(s[0] || '').toLowerCase(),
+      flight: String(s[1] || '').trim(),
       country: s[2] || '',
       lon: s[5],
       lat: s[6],
@@ -64,7 +62,6 @@ async function fetchOpenSky(lat, lon, distNm) {
       squawk: s[14] || '',
       category: mapOpenSkyCategory(s[17])
     }));
-  return { now: Date.now(), ac };
 }
 
 export default async function handler(req, res) {
@@ -83,49 +80,48 @@ export default async function handler(req, res) {
     return;
   }
 
-  const errors = [];
-
-  // 1. adsb.lol (stärkste Community-Abdeckung in Bayern & Europa, inkl. Luftrettung)
-  try {
-    const data = await fetchJsonWithTimeout(
+  // Parallel: adsb.lol (reichhaltigste Typ-/Heli-Daten) + OpenSky (zusätzliche europäische Empfänger)
+  const [adsbRes, openSkyRes] = await Promise.allSettled([
+    fetchJsonWithTimeout(
       `https://api.adsb.lol/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${Math.round(dist)}`,
       3800
-    );
-    if (Array.isArray(data.ac)) {
-      res.setHeader('X-Radar-Source', 'adsb.lol');
-      res.status(200).json(data);
-      return;
+    ),
+    fetchOpenSky(lat, lon, dist)
+  ]);
+
+  const merged = new Map();
+  const sources = [];
+
+  if (adsbRes.status === 'fulfilled' && Array.isArray(adsbRes.value.ac)) {
+    sources.push('adsb.lol');
+    for (const a of adsbRes.value.ac) {
+      const hex = String(a.hex || '').toLowerCase();
+      if (hex) merged.set(hex, a);
     }
-  } catch (err) {
-    errors.push(`adsb.lol: ${err.message}`);
   }
 
-  // 2. OpenSky Network (starke europäische Abdeckung)
-  try {
-    const data = await fetchOpenSky(lat, lon, dist);
-    res.setHeader('X-Radar-Source', 'opensky-network.org');
-    res.status(200).json(data);
+  if (openSkyRes.status === 'fulfilled' && Array.isArray(openSkyRes.value)) {
+    sources.push('OpenSky');
+    for (const o of openSkyRes.value) {
+      if (!o.hex) continue;
+      if (!merged.has(o.hex)) {
+        merged.set(o.hex, o);
+      } else {
+        // Fehlende Felder (z. B. Land oder Callsign) sanft ergänzen
+        const existing = merged.get(o.hex);
+        if (!existing.country && o.country) existing.country = o.country;
+        if (!String(existing.flight || '').trim() && o.flight) existing.flight = o.flight;
+      }
+    }
+  }
+
+  if (sources.length > 0) {
+    res.setHeader('X-Radar-Source', sources.join(' + '));
+    res.status(200).json({ now: Date.now(), ac: Array.from(merged.values()) });
     return;
-  } catch (err) {
-    errors.push(`opensky: ${err.message}`);
   }
 
-  // 3. opendata.adsb.fi
-  try {
-    const data = await fetchJsonWithTimeout(
-      `https://opendata.adsb.fi/api/v2/lat/${lat.toFixed(4)}/lon/${lon.toFixed(4)}/dist/${Math.round(dist)}`,
-      3500
-    );
-    if (Array.isArray(data.ac) && data.ac.length > 0) {
-      res.setHeader('X-Radar-Source', 'adsb.fi');
-      res.status(200).json(data);
-      return;
-    }
-  } catch (err) {
-    errors.push(`adsb.fi: ${err.message}`);
-  }
-
-  // 4. avioadsb.org (Fallback)
+  // Notfall-Fallback: avioadsb.org
   try {
     const data = await fetchJsonWithTimeout(
       `https://avioadsb.org/v1/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${Math.min(Math.round(dist), 100)}`,
@@ -135,8 +131,6 @@ export default async function handler(req, res) {
     res.status(200).json(data);
     return;
   } catch (err) {
-    errors.push(`avioadsb: ${err.message}`);
+    res.status(502).json({ error: 'Live-Quellen aktuell nicht erreichbar', detail: err.message });
   }
-
-  res.status(502).json({ error: 'Alle Live-Quellen aktuell nicht erreichbar', details: errors });
 }
