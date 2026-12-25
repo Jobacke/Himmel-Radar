@@ -1,0 +1,18 @@
+{
+  "name": "Himmel-Radar · Live-Luftraum & ISS",
+  "short_name": "Himmel-Radar",
+  "description": "Live-Flugradar, Rettungshubschrauber-Spotter, ISS-Tracker & Polarlicht-Index für jeden beliebigen Ort auf iPhone & Mac.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#060911",
+  "theme_color": "#060911",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

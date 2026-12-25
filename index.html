@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#060911">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Himmel-Radar">
+  <title>Himmel-Radar · Live-Luftraum, Helis &amp; ISS</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="./css/style.css?v=100">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Command Bar -->
+    <header class="topbar" role="banner">
+      <div class="topbar-row topbar-main">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <img src="./icons/icon.svg" alt="" width="30" height="30">
+          </div>
+          <div class="brand-text">
+            <div class="brand-title-line">
+              <h1>Himmel-Radar</h1>
+              <span class="version-badge" id="headerVersion">v1.0.0</span>
+            </div>
+            <p class="brand-sub" id="locationSummary">Standort: München · Radius 35 km</p>
+          </div>
+        </div>
+
+        <form class="loc-search-form" id="locSearchForm" autocomplete="off">
+          <span class="search-icon" aria-hidden="true">⌕</span>
+          <input
+            type="search"
+            id="locSearchInput"
+            placeholder="Beliebigen Ort scannen (z. B. Garmisch, Brenner, MUC)…"
+            aria-label="Ort für das Radar suchen"
+          >
+          <button type="submit" class="search-go-btn" title="Ort ansteuern">Los</button>
+        </form>
+
+        <div class="topbar-actions">
+          <button type="button" class="action-btn gps-btn" id="btnGps" title="Aktuellen iPhone-/Mac-Standort per GPS scannen">
+            <span>📍</span><span class="btn-label">Mein Standort</span>
+          </button>
+
+          <button type="button" class="action-btn" id="btnLiveToggle" title="Automatische Live-Aktualisierung (10 Sek.) umschalten">
+            <span class="live-dot" id="liveDot"></span><span id="liveLabel">LIVE</span>
+          </button>
+
+          <button type="button" class="action-btn icon-only" id="btnRefreshNow" title="Jetzt aktualisieren">↻</button>
+
+          <button type="button" class="action-btn icon-only" id="btnRelaySettings" title="Relay- &amp; Radar-Einstellungen">⚙️</button>
+        </div>
+      </div>
+
+      <!-- Second Strip: Radius + Saved Places + Pick on Map -->
+      <div class="topbar-row topbar-sub">
+        <div class="radius-group" id="radiusGroup" role="group" aria-label="Radar-Radius">
+          <span class="strip-label">Radius:</span>
+          <button type="button" class="pill" data-radius="15">15 km</button>
+          <button type="button" class="pill active" data-radius="35">35 km</button>
+          <button type="button" class="pill" data-radius="60">60 km</button>
+          <button type="button" class="pill" data-radius="100">100 km</button>
+        </div>
+
+        <div class="places-group" id="placesGroup" aria-label="Gespeicherte Orte"></div>
+
+        <div class="places-actions">
+          <button type="button" class="mini-btn" id="btnSavePlace" title="Aktuellen Radar-Ort als Favorit merken">⭐ Merken</button>
+          <button type="button" class="mini-btn" id="btnPickMode" title="Auf der Karte tippen, um das Radar dorthin zu setzen">🎯 Punkt tippen</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Optional Relay / Setup Notice Banner -->
+    <div class="notice-banner" id="relayBanner" hidden>
+      <span id="relayBannerText">Live-Flugdaten brauchen auf GitHub Pages dein kostenloses Cloudflare-Worker-Relay (60 Sek. Einrichtung).</span>
+      <button type="button" class="mini-btn accent" id="btnOpenRelayFromBanner">⚙️ Relay einrichten</button>
+    </div>
+
+    <!-- Pick-on-Map Banner -->
+    <div class="pick-banner" id="pickBanner" hidden>
+      <span>🎯 Tippe jetzt einfach auf eine beliebige Stelle der Karte, um den Himmel genau dort zu scannen.</span>
+      <button type="button" class="mini-btn" id="btnCancelPick">Abbrechen</button>
+    </div>
+
+    <!-- Main Split Cockpit -->
+    <main class="cockpit-main">
+      <!-- Left: Interactive Radar Map -->
+      <section class="map-panel" aria-label="Live-Flugradar-Karte">
+        <div id="radarMap" class="radar-map"></div>
+
+        <!-- Floating Map Controls -->
+        <div class="map-overlay-top">
+          <div class="hud-chip" id="hudCountChip">✈️ 0 Objekte</div>
+          <div class="hud-chip heli" id="hudHeliChip" hidden>🚁 0 Helis</div>
+          <div class="hud-chip alert" id="hudEmergencyChip" hidden>🚨 Squawk-Alarm</div>
+        </div>
+
+        <div class="map-overlay-bottom">
+          <button type="button" class="map-btn" id="btnRecenter" title="Zurück zum Radar-Zentrum">🎯 Zentrum</button>
+          <button type="button" class="map-btn" id="btnShowIss" title="Aktuelle ISS-Position weltweit anzeigen">🛰️ ISS zeigen</button>
+          <button type="button" class="map-btn active" id="btnSweepToggle" title="Radar-Sweep-Linie an/aus">📡 Sweep</button>
+        </div>
+      </section>
+
+      <!-- Right: Telemetry, Space & Flight List -->
+      <aside class="telemetry-panel" aria-label="Telemetrie und Live-Liste">
+        <!-- 1. Hero Card: Closest Aircraft Overhead -->
+        <section class="card hero-card" id="closestCard" aria-live="polite">
+          <div class="hero-header">
+            <span class="hero-kicker">🎯 Am nächsten über diesem Ort</span>
+            <span class="hero-time" id="lastUpdateTime">Suche…</span>
+          </div>
+          <div class="hero-body" id="closestBody">
+            <p class="empty-hint">Scanne den Luftraum im gewählten Umkreis…</p>
+          </div>
+        </section>
+
+        <!-- 2. Space & Sky Visibility Trio (100% live & CORS-free) -->
+        <section class="sky-trio" aria-label="ISS, Polarlicht und Sichtbarkeit">
+          <article class="sky-mini-card" id="issCard" title="Klicken, um die ISS auf der Weltkarte zu zeigen">
+            <div class="sky-mini-head">
+              <span>🛰️ ISS</span>
+              <span class="sky-badge" id="issVisBadge">—</span>
+            </div>
+            <div class="sky-mini-val" id="issDistVal">— km</div>
+            <div class="sky-mini-sub" id="issSubVal">Lädt Umlaufbahn…</div>
+          </article>
+
+          <article class="sky-mini-card" id="auroraCard">
+            <div class="sky-mini-head">
+              <span>🌌 Polarlicht</span>
+              <span class="sky-badge" id="kpBadge">Kp —</span>
+            </div>
+            <div class="sky-mini-val" id="kpStatusVal">—</div>
+            <div class="sky-mini-sub" id="kpSubVal">NOAA Index</div>
+          </article>
+
+          <article class="sky-mini-card" id="skyWeatherCard">
+            <div class="sky-mini-head">
+              <span>☁️ Sicht</span>
+              <span class="sky-badge" id="cloudBadge">—%</span>
+            </div>
+            <div class="sky-mini-val" id="visVal">—</div>
+            <div class="sky-mini-sub" id="weatherSubVal">Open-Meteo Live</div>
+          </article>
+        </section>
+
+        <!-- 3. Selected Aircraft Detail Drawer (Inline Card when clicked) -->
+        <section class="card detail-card" id="detailCard" hidden aria-label="Flugzeug-Details">
+          <div class="detail-head">
+            <div class="detail-title-wrap">
+              <span class="detail-icon" id="detIcon">✈️</span>
+              <div>
+                <h2 id="detCallsign">—</h2>
+                <p id="detSubtitle">—</p>
+              </div>
+            </div>
+            <button type="button" class="close-btn" id="btnCloseDetail" aria-label="Details schließen">×</button>
+          </div>
+          <div class="detail-route" id="detRoute" hidden></div>
+          <div class="detail-look" id="detLook"></div>
+          <dl class="detail-grid" id="detGrid"></dl>
+          <div class="detail-links" id="detLinks"></div>
+        </section>
+
+        <!-- 4. Live Flights / Helis / Highlights / Logbook Tabs -->
+        <section class="card list-card">
+          <div class="list-tabs" id="listTabs" role="tablist">
+            <button type="button" class="tab-btn active" data-tab="all">Alle (<span id="cntAll">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="heli">🚁 Helis (<span id="cntHeli">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="special">✨ Highlights (<span id="cntSpecial">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="low">⬇️ Tief (<span id="cntLow">0</span>)</button>
+            <button type="button" class="tab-btn" data-tab="log">📓 Log (<span id="cntLog">0</span>)</button>
+          </div>
+          <div class="flight-list" id="flightList">
+            <p class="empty-hint">Lade Live-Daten…</p>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- Status Footer with Mandatory Visible Version -->
+    <footer class="statusbar" role="contentinfo">
+      <div class="status-left">
+        <span class="status-dot" id="sourceDot"></span>
+        <span>Himmel-Radar</span>
+        <span class="sep">·</span>
+        <strong id="footerVersion">v1.0.0</strong>
+        <span class="sep hide-sm">·</span>
+        <span class="hide-sm" id="sourceLabel">Quelle: verbindet…</span>
+      </div>
+      <div class="status-right">
+        <a href="https://board.vjbackhaus.de/" target="_blank" rel="noopener" class="footer-link">↗ Board</a>
+        <span class="sep">·</span>
+        <span class="hide-sm">ADS-B · ISS · NOAA · Open-Meteo</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Relay & Settings Modal -->
+  <div class="modal-backdrop" id="relayModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="relayModalTitle">
+      <div class="modal-header">
+        <h2 id="relayModalTitle">⚙️ Live-Flugdaten Relay (Cloudflare Worker)</h2>
+        <button type="button" class="close-btn" id="btnCloseRelayModal" aria-label="Schließen">×</button>
+      </div>
+      <p class="modal-desc">
+        ISS, Polarlicht, Ortssuche &amp; Wetter laufen immer direkt. Für Live-Flugzeuge &amp; Rettungshubschrauber unterwegs am iPhone (<code>radar.vjbackhaus.de</code>) trägst du hier einmalig deine kostenlose Cloudflare-Worker-URL ein:
+      </p>
+      <form id="relayForm" class="modal-form">
+        <label>
+          <span>Cloudflare Worker URL (optional lokal nicht nötig)</span>
+          <input type="url" id="relayUrlInput" placeholder="https://himmel-radar-relay.deinname.workers.dev">
+        </label>
+        <div class="modal-steps">
+          <strong>60-Sekunden-Einrichtung (0 €, keine Kreditkarte):</strong>
+          <ol>
+            <li>Bei <strong>dash.cloudflare.com</strong> anmelden → <em>Workers &amp; Pages → Create Worker</em>.</li>
+            <li>Datei <code>worker/cloudflare-worker.js</code> aus diesem Repo einfügen &amp; auf <em>Deploy</em> klicken.</li>
+            <li>Die erzeugte <code>*.workers.dev</code>-Adresse hier einfügen &amp; speichern.</li>
+          </ol>
+        </div>
+        <div class="modal-actions">
+          <button type="submit" class="action-btn gps-btn">💾 Speichern &amp; testen</button>
+          <button type="button" class="action-btn" id="btnClearLog">🗑️ Logbuch leeren</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="./js/catalog.js?v=100"></script>
+  <script src="./js/app.js?v=100"></script>
+</body>
+</html>

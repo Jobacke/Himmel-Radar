@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#0d1b2a"/>
+      <stop offset="100%" stop-color="#05080f"/>
+    </radialGradient>
+    <linearGradient id="sweep" x1="50%" y1="50%" x2="90%" y2="10%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="14" y="14" width="484" height="484" rx="100" fill="none" stroke="rgba(16,185,129,0.28)" stroke-width="4"/>
+  <!-- Radar rings -->
+  <circle cx="256" cy="256" r="180" fill="none" stroke="rgba(16,185,129,0.22)" stroke-width="4"/>
+  <circle cx="256" cy="256" r="120" fill="none" stroke="rgba(16,185,129,0.28)" stroke-width="4" stroke-dasharray="10 10"/>
+  <circle cx="256" cy="256" r="60" fill="none" stroke="rgba(16,185,129,0.34)" stroke-width="4"/>
+  <line x1="256" y1="68" x2="256" y2="444" stroke="rgba(16,185,129,0.18)" stroke-width="3"/>
+  <line x1="68" y1="256" x2="444" y2="256" stroke="rgba(16,185,129,0.18)" stroke-width="3"/>
+  <!-- Sweep sector -->
+  <path d="M256 256 L256 76 A180 180 0 0 1 412 166 Z" fill="url(#sweep)"/>
+  <line x1="256" y1="256" x2="412" y2="166" stroke="#10b981" stroke-width="5" stroke-linecap="round"/>
+  <!-- Aircraft silhouette -->
+  <g transform="translate(318,176) rotate(32) scale(1.15)">
+    <path d="M0 -28 L6 -6 L30 6 L30 13 L6 7 L4 22 L12 28 L12 33 L0 29 L-12 33 L-12 28 L-4 22 L-6 7 L-30 13 L-30 6 L-6 -6 Z" fill="#38bdf8"/>
+  </g>
+  <!-- Heli blip -->
+  <circle cx="176" cy="312" r="10" fill="#ff2a5c"/>
+  <circle cx="176" cy="312" r="20" fill="none" stroke="rgba(255,42,92,0.5)" stroke-width="3"/>
+  <!-- Center dot -->
+  <circle cx="256" cy="256" r="11" fill="#10b981"/>
+</svg>
