@@ -1,6 +1,6 @@
 {
-  "version": "1.0.6",
+  "version": "1.0.7",
   "date": "2026-12-25",
   "name": "Himmel-Radar",
-  "notes": "Parallel-Fusion adsb.lol + OpenSky für maximale Abdeckung, startbereite Jets am Flughafen sichtbar & neuer 180-km-Bayern/Alpen-Radius"
+  "notes": "Christoph Murnau (BG Klinikum Murnau, ADAC Luftrettung) als 3. bayerischen Luftrettungs-Standort + H-Landeplatz-Marker ergänzt"
 }

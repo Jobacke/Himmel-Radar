@@ -360,7 +360,7 @@
       const m = L.marker([base.lat, base.lon], { icon, zIndexOffset: 240 }).addTo(map);
       m.on('click', (ev) => {
         L.DomEvent.stopPropagation(ev);
-        setRadarCenter(base.lat, base.lon, `${base.code} (${base.id === 'harlaching' ? 'Harlaching' : 'Großhadern'})`, true);
+        setRadarCenter(base.lat, base.lon, `${base.code} (${base.shortLoc || base.id})`, true);
         showToast(`🚁 Radar auf ${base.code} (${base.org}) zentriert`);
       });
     });
