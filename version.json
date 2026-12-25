@@ -1,6 +1,6 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "date": "2026-12-25",
   "name": "Himmel-Radar",
-  "notes": "Cloudflare Worker (himmel-radar-relay.johannes-dd8.workers.dev) fest integriert inkl. automatischem OpenSky-Live-Fallback"
+  "notes": "Direkter Live-Abruf über avioadsb.org (inkl. Betreiber & Flugzeugtyp, ohne Proxy/Worker nötig) + Auto-Pause nach 5 Min. Inaktivität"
 }

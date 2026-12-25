@@ -13,8 +13,12 @@
     logbook: 'himmel_radar_logbook_v1'
   };
 
-  // Fest eingebauter kostenloser Cloudflare Worker für radar.vjbackhaus.de (iPhone & Mac)
-  const DEFAULT_RELAY_URL = 'https://himmel-radar-relay.johannes-dd8.workers.dev';
+  // Optionales benutzerdefiniertes Relay (leer = direkter Live-Abruf über avioadsb.org!)
+  const DEFAULT_RELAY_URL = '';
+  const AUTO_REFRESH_MS = 15000;
+  const IDLE_PAUSE_MS = 5 * 60 * 1000;
+  let lastUserActivity = Date.now();
+  let lastFetchTs = 0;
 
   const CAT = window.RADAR_CATALOG;
 
@@ -259,9 +263,13 @@
 
     const prefix3 = callsign.slice(0, 3).toUpperCase();
     const airline =
+      String(raw.ownOp || '').trim() ||
       CAT.airlines[prefix3] ||
       (isRescueHeli ? 'Luftrettung / Rettungshubschrauber' : isHeli ? 'Hubschrauber' : (raw.country || ''));
-    const modelName = CAT.aircraftTypes[typeCode] || (typeCode ? `Typ ${typeCode}` : (isHeli ? 'Hubschrauber' : 'Flugzeug'));
+    const modelName =
+      String(raw.desc || '').trim() ||
+      CAT.aircraftTypes[typeCode] ||
+      (typeCode ? `Typ ${typeCode}` : (isHeli ? 'Hubschrauber' : 'Flugzeug'));
 
     return {
       hex: String(raw.hex || '').toLowerCase(),
@@ -439,16 +447,27 @@
     }
   }
 
-  /* ---- Data Fetching: Live Flights (via Cloudflare Worker or Local Dev Server) ---- */
-  function resolveFlightsEndpoint() {
+  /* ---- Data Fetching: Direct CORS Live Flights (avioadsb.org) + optional Relay ---- */
+  function resolveFlightsRequest(lat, lon, distNm) {
     const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
     if (isLocal && !localStorage.getItem(STORAGE_KEYS.relayUrl)) {
-      return '/api/flights';
+      return {
+        url: `/api/flights?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${distNm}`,
+        source: 'adsb.lol (lokal)'
+      };
     }
     if (state.relayUrl) {
-      return `${state.relayUrl}/flights`;
+      return {
+        url: `${state.relayUrl}/flights?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${distNm}`,
+        source: 'Custom Relay'
+      };
     }
-    return null;
+    // Direkt im Browser (CORS *, kostenlos, inkl. Betreiber & Flugzeugmodell!)
+    const clampedDist = Math.min(distNm, 100);
+    return {
+      url: `https://avioadsb.org/v1/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${clampedDist}`,
+      source: 'avioadsb.org'
+    };
   }
 
   function resolveRoutesEndpoint() {
@@ -458,28 +477,29 @@
     return null;
   }
 
-  async function fetchFlights() {
-    const endpoint = resolveFlightsEndpoint();
-    if (!endpoint) {
-      el.relayBanner.hidden = false;
-      el.sourceDot.classList.add('warn');
-      el.sourceLabel.textContent = 'Flug-Relay noch nicht eingerichtet';
-      el.closestBody.innerHTML = `
-        <p class="empty-hint">
-          ISS, Polarlicht &amp; Sicht-Wetter laufen bereits live! Für Live-Flugzeuge unterwegs einfach kurz oben rechts auf <strong>⚙️</strong> klicken und deinen kostenlosen Cloudflare Worker eintragen.
-        </p>`;
-      el.flightList.innerHTML = `<p class="empty-hint">Noch kein ADS-B Relay verbunden.</p>`;
+  async function fetchFlights(force = false) {
+    const now = Date.now();
+    // Respektiere 10s-Intervall der freien avioadsb.org-API
+    if (!force && !state.relayUrl && now - lastFetchTs < 9500) {
       return;
     }
+    lastFetchTs = now;
 
-    el.relayBanner.hidden = true;
     const distNm = Math.max(8, Math.round(state.radiusKm / 1.852));
-    const url = `${endpoint}?lat=${state.center.lat.toFixed(4)}&lon=${state.center.lon.toFixed(4)}&dist=${distNm}`;
+    const req = resolveFlightsRequest(state.center.lat, state.center.lon, distNm);
 
     try {
-      const res = await fetch(url, { cache: 'no-store' });
+      const res = await fetch(req.url, { cache: 'no-store' });
+      if (res.status === 429) {
+        const retry = res.headers.get('Retry-After') || '10';
+        el.sourceDot.classList.add('warn');
+        el.sourceLabel.textContent = `Kurze Pause (${retry}s Rate-Limit)`;
+        return;
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const src = res.headers.get('X-Radar-Source') || 'ADS-B Live';
+
+      const src = res.headers.get('X-Radar-Source') || req.source;
+      const remaining = res.headers.get('X-RateLimit-Remaining');
       const json = await res.json();
       const rawList = Array.isArray(json.ac) ? json.ac : [];
 
@@ -489,8 +509,10 @@
         .sort((a, b) => a.distKm - b.distKm);
 
       state.sourceName = src;
+      el.relayBanner.hidden = true;
       el.sourceDot.classList.remove('warn');
-      el.sourceLabel.textContent = `Live: ${src} · ${state.aircraft.length} Flugobjekte`;
+      const quotaInfo = remaining ? ` · ${remaining} Abrufe übrig` : '';
+      el.sourceLabel.textContent = `Live: ${src} · ${state.aircraft.length} Flugobjekte${quotaInfo}`;
       el.lastUpdateTime.textContent = `Stand ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
 
       recordNotableSpottings(state.aircraft);
@@ -499,7 +521,7 @@
       el.sourceDot.classList.add('warn');
       el.sourceLabel.textContent = `Verbindungsfehler (${err.message})`;
       el.relayBanner.hidden = false;
-      el.relayBannerText.textContent = `Live-Flugdaten-Relay aktuell nicht erreichbar (${err.message}). Prüfe die URL unter ⚙️.`;
+      el.relayBannerText.textContent = `Live-Quelle aktuell nicht erreichbar (${err.message}). Tipp auf ↻ für einen neuen Versuch.`;
     }
   }
 
@@ -826,6 +848,7 @@
 
   /* ---- Location Actions (GPS, Search, Map Pick, Saved Places) ---- */
   function setRadarCenter(lat, lon, name, recenterMap = true) {
+    lastUserActivity = Date.now();
     state.center = { lat, lon, name };
     saveLocation();
     renderPlaces();
@@ -833,7 +856,7 @@
     if (recenterMap) {
       map.setView([lat, lon], zoomForRadius(state.radiusKm), { animate: true });
     }
-    fetchFlights();
+    fetchFlights(true);
     fetchSkyWeather();
     fetchIss();
   }
@@ -918,7 +941,7 @@
     renderPlaces();
     renderRadarRings();
     map.setView([state.center.lat, state.center.lon], zoomForRadius(state.radiusKm), { animate: true });
-    fetchFlights();
+    fetchFlights(true);
   });
 
   el.placesGroup.addEventListener('click', (ev) => {
@@ -978,14 +1001,17 @@
   });
 
   el.btnLiveToggle.addEventListener('click', () => {
+    lastUserActivity = Date.now();
     state.liveEnabled = !state.liveEnabled;
     el.liveDot.classList.toggle('paused', !state.liveEnabled);
     el.liveLabel.textContent = state.liveEnabled ? 'LIVE' : 'PAUSE';
-    showToast(state.liveEnabled ? 'Live-Aktualisierung aktiv (alle 10 Sek.)' : 'Live-Aktualisierung pausiert');
+    if (state.liveEnabled) fetchFlights(true);
+    showToast(state.liveEnabled ? 'Live-Aktualisierung aktiv (alle 15 Sek.)' : 'Live-Aktualisierung pausiert');
   });
 
   el.btnRefreshNow.addEventListener('click', () => {
-    fetchFlights();
+    lastUserActivity = Date.now();
+    fetchFlights(true);
     fetchIss();
     showToast('↻ Luftraum aktualisiert');
   });
@@ -1044,12 +1070,24 @@
     showToast('Sichtungs-Logbuch geleert');
   });
 
-  /* ---- Periodic Refresh (pauses automatically when tab is hidden) ---- */
+  /* ---- Periodic Refresh (pauses when tab is hidden or idle > 5 min to preserve free quota) ---- */
+  ['pointerdown', 'keydown'].forEach((evt) => {
+    window.addEventListener(evt, () => {
+      lastUserActivity = Date.now();
+    }, { passive: true });
+  });
+
   setInterval(() => {
-    if (!document.hidden && state.liveEnabled) {
-      fetchFlights();
+    if (document.hidden || !state.liveEnabled) return;
+    if (Date.now() - lastUserActivity > IDLE_PAUSE_MS) {
+      state.liveEnabled = false;
+      el.liveDot.classList.add('paused');
+      el.liveLabel.textContent = 'PAUSE';
+      showToast('Auto-Pause nach 5 Min. Inaktivität (tippe LIVE zum Fortsetzen)');
+      return;
     }
-  }, 10000);
+    fetchFlights(false);
+  }, AUTO_REFRESH_MS);
 
   setInterval(() => {
     if (!document.hidden) {
