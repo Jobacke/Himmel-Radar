@@ -473,19 +473,22 @@
   /* ---- Data Fetching: Direct CORS Live Flights (avioadsb.org) + optional Relay ---- */
   function resolveFlightsRequest(lat, lon, distNm) {
     const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-    if (isLocal && !localStorage.getItem(STORAGE_KEYS.relayUrl)) {
+    const isVercel = location.hostname.endsWith('.vercel.app');
+    if ((isLocal || isVercel) && !localStorage.getItem(STORAGE_KEYS.relayUrl)) {
       return {
         url: `/api/flights?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${distNm}`,
-        source: 'adsb.lol (lokal)'
+        source: 'adsb.lol'
       };
     }
     if (state.relayUrl) {
+      const base = state.relayUrl.replace(/\/+$/, '');
+      const path = base.includes('.vercel.app') ? '/api/flights' : '/flights';
       return {
-        url: `${state.relayUrl}/flights?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${distNm}`,
-        source: 'Custom Relay'
+        url: `${base}${path}?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${distNm}`,
+        source: 'adsb.lol (Vercel)'
       };
     }
-    // Direkt im Browser (CORS *, kostenlos, inkl. Betreiber & Flugzeugmodell!)
+    // Fallback direkt im Browser (avioadsb.org)
     const clampedDist = Math.min(distNm, 100);
     return {
       url: `https://avioadsb.org/v1/point/${lat.toFixed(4)}/${lon.toFixed(4)}/${clampedDist}`,
@@ -495,8 +498,12 @@
 
   function resolveRoutesEndpoint() {
     const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-    if (isLocal && !localStorage.getItem(STORAGE_KEYS.relayUrl)) return '/api/routes';
-    if (state.relayUrl) return `${state.relayUrl}/routes`;
+    const isVercel = location.hostname.endsWith('.vercel.app');
+    if ((isLocal || isVercel) && !localStorage.getItem(STORAGE_KEYS.relayUrl)) return '/api/routes';
+    if (state.relayUrl) {
+      const base = state.relayUrl.replace(/\/+$/, '');
+      return `${base}${base.includes('.vercel.app') ? '/api/routes' : '/routes'}`;
+    }
     return null;
   }
 
@@ -714,7 +721,8 @@
   }
 
   function renderClosestHero() {
-    const ac = state.aircraft[0];
+    // Bevorzuge fliegende Maschinen über rollenden Jets am Flughafen
+    const ac = state.aircraft.find((a) => !a.onGround) || state.aircraft[0];
     if (!ac) {
       el.closestCard.classList.remove('is-heli');
       el.closestBody.innerHTML = `<p class="empty-hint">Aktuell kein Flugzeug im ${state.radiusKm}-km-Umkreis um ${escapeHtml(state.center.name)} erkannt.</p>`;

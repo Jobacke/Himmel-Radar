@@ -1,6 +1,6 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "date": "2026-12-25",
   "name": "Himmel-Radar",
-  "notes": "Münchner Luftrettungs-Standorte Klinikum Harlaching (Christoph 1 / ADAC) & Klinikum Großhadern (München 1) als feste Orte + klickbare H-Landeplatz-Marker auf der Karte ergänzt"
+  "notes": "Vercel Serverless API (/api/flights & /api/routes) für volle adsb.lol-Abdeckung in Bayern & München (inkl. automatischem Fallback auf OpenSky, adsb.fi & avioadsb)"
 }
