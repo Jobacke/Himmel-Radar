@@ -1,6 +1,6 @@
 {
-  "version": "1.0.10",
-  "date": "2026-12-25",
+  "version": "1.0.11",
+  "date": "2026-12-26",
   "name": "Himmel-Radar",
-  "notes": "Tipp auf die Versionsnummer (Header & Footer) leert den Cache und lädt sofort die neueste Version neu"
+  "notes": "Fester ‹ Welt Zurück-Button oben links im Header & Footer (schließt Cockpit oder führt direkt zu welt.vjbackhaus.de)"
 }

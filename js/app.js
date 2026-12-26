@@ -1160,6 +1160,18 @@
     el.footerVersion.title = 'Tippen zum sofortigen Neuladen';
   }
 
+  function handleBackToWelt(ev) {
+    if (window.self !== window.top) {
+      ev.preventDefault();
+      try {
+        window.parent.postMessage({ type: 'cockpit-close' }, '*');
+      } catch {}
+    }
+  }
+
+  document.getElementById('btnBackWelt')?.addEventListener('click', handleBackToWelt);
+  document.getElementById('footerBackWelt')?.addEventListener('click', handleBackToWelt);
+
   /* ---- Bootstrap ---- */
   function init() {
     el.headerVersion.textContent = `v${window.RADAR_VERSION}`;
