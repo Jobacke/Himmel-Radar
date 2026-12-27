@@ -1,4 +1,4 @@
-const CACHE_NAME = 'himmel-radar-v1.0.12';
+const CACHE_NAME = 'himmel-radar-v1.1.0';
 const ASSETS = [
   './',
   './index.html',

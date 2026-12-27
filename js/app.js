@@ -40,6 +40,7 @@
     skyWeather: null,
     logbook: loadLogbook(),
     routeCache: new Map(),
+    aircraftInfoCache: new Map(),
     sourceName: ''
   };
 
@@ -93,6 +94,9 @@
     detIcon: document.getElementById('detIcon'),
     detCallsign: document.getElementById('detCallsign'),
     detSubtitle: document.getElementById('detSubtitle'),
+    detPhotoWrap: document.getElementById('detPhotoWrap'),
+    detPhotoImg: document.getElementById('detPhotoImg'),
+    detPhotoCredit: document.getElementById('detPhotoCredit'),
     detRoute: document.getElementById('detRoute'),
     detLook: document.getElementById('detLook'),
     detGrid: document.getElementById('detGrid'),
@@ -310,7 +314,7 @@
   }
 
   /* ---- Leaflet Map Setup ---- */
-  let map, centerMarker, rangeLayer, aircraftLayer, issMarker;
+  let map, centerMarker, rangeLayer, routeLineLayer, aircraftLayer, issMarker;
   const acMarkersByHex = new Map();
 
   function initMap() {
@@ -327,6 +331,7 @@
     }).addTo(map);
 
     rangeLayer = L.layerGroup().addTo(map);
+    routeLineLayer = L.layerGroup().addTo(map);
     aircraftLayer = L.layerGroup().addTo(map);
     renderHeliBaseMarkers();
 
@@ -486,9 +491,8 @@
 
   /* ---- Data Fetching: Direct CORS Live Flights (avioadsb.org) + optional Relay ---- */
   function resolveFlightsRequest(lat, lon, distNm) {
-    const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
     const isVercel = location.hostname.endsWith('.vercel.app');
-    if ((isLocal || isVercel) && !localStorage.getItem(STORAGE_KEYS.relayUrl)) {
+    if (isVercel && !localStorage.getItem(STORAGE_KEYS.relayUrl)) {
       return {
         url: `/api/flights?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&dist=${distNm}`,
         source: 'adsb.lol'
@@ -511,9 +515,8 @@
   }
 
   function resolveRoutesEndpoint() {
-    const isLocal = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
     const isVercel = location.hostname.endsWith('.vercel.app');
-    if ((isLocal || isVercel) && !localStorage.getItem(STORAGE_KEYS.relayUrl)) return '/api/routes';
+    if (isVercel && !localStorage.getItem(STORAGE_KEYS.relayUrl)) return '/api/routes';
     if (state.relayUrl) {
       const base = state.relayUrl.replace(/\/+$/, '');
       return `${base}${base.includes('.vercel.app') ? '/api/routes' : '/routes'}`;
@@ -570,29 +573,108 @@
     }
   }
 
-  async function fetchRouteForAircraft(ac) {
-    const endpoint = resolveRoutesEndpoint();
-    if (!endpoint || !ac.rawCallsign) return null;
-    if (state.routeCache.has(ac.rawCallsign)) return state.routeCache.get(ac.rawCallsign);
+  async function fetchEnrichedFlightData(ac) {
+    const cacheKey = `${ac.hex}|${ac.rawCallsign || ''}`;
+    if (state.aircraftInfoCache.has(cacheKey)) {
+      return state.aircraftInfoCache.get(cacheKey);
+    }
 
-    try {
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planes: [{ callsign: ac.rawCallsign, lat: ac.lat, lng: ac.lon }] })
+    const result = { route: null, aircraft: null, photo: null };
+    const cleanCall = (ac.rawCallsign || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const cleanHex = (ac.hex || '').trim().toLowerCase().replace(/[^a-f0-9]/g, '');
+
+    const jobs = [];
+    // 1. Direct CORS-friendly adsbdb.com lookup for Start -> Destination route
+    if (cleanCall) {
+      jobs.push(
+        fetch(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(cleanCall)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d?.response?.flightroute) result.route = d.response.flightroute;
+          })
+          .catch(() => {})
+      );
+    }
+    // 2. Direct CORS-friendly adsbdb.com lookup for exact aircraft details + photo
+    if (cleanHex) {
+      jobs.push(
+        fetch(`https://api.adsbdb.com/v0/aircraft/${encodeURIComponent(cleanHex)}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d?.response?.aircraft) result.aircraft = d.response.aircraft;
+          })
+          .catch(() => {})
+      );
+    }
+    // 3. Vercel /api/routes (also fetches high-res Planespotters photo with clean User-Agent)
+    const endpoint = resolveRoutesEndpoint();
+    if (endpoint && (cleanCall || cleanHex)) {
+      const qs = new URLSearchParams();
+      if (cleanCall) qs.set('callsign', cleanCall);
+      if (cleanHex) qs.set('hex', cleanHex);
+      jobs.push(
+        fetch(`${endpoint}?${qs.toString()}`)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d?.route && !result.route) result.route = d.route;
+            if (d?.aircraft && !result.aircraft) result.aircraft = d.aircraft;
+            if (d?.photo?.src) result.photo = d.photo;
+          })
+          .catch(() => {})
+      );
+    }
+
+    await Promise.all(jobs);
+
+    // Fallback to adsbdb aircraft photo if Planespotters had none
+    if (!result.photo && (result.aircraft?.url_photo_thumbnail || result.aircraft?.url_photo)) {
+      result.photo = {
+        src: result.aircraft.url_photo || result.aircraft.url_photo_thumbnail,
+        link: result.aircraft.url_photo || '',
+        photographer: 'Airport-Data'
+      };
+    }
+
+    state.aircraftInfoCache.set(cacheKey, result);
+    return result;
+  }
+
+  function clearRouteOnMap() {
+    routeLineLayer?.clearLayers();
+  }
+
+  function drawRouteOnMap(ac, route) {
+    clearRouteOnMap();
+    const o = route?.origin;
+    const d = route?.destination;
+    if (!o || !d || !Number.isFinite(o.latitude) || !Number.isFinite(d.latitude)) return;
+
+    // Flown leg (Origin -> Aircraft)
+    L.polyline([[o.latitude, o.longitude], [ac.lat, ac.lon]], {
+      color: '#10b981',
+      weight: 2.6,
+      opacity: 0.88
+    }).addTo(routeLineLayer);
+
+    // Remaining leg (Aircraft -> Destination)
+    L.polyline([[ac.lat, ac.lon], [d.latitude, d.longitude]], {
+      color: '#f5b82e',
+      weight: 2.4,
+      dashArray: '7 7',
+      opacity: 0.9
+    }).addTo(routeLineLayer);
+
+    const makeApMarker = (lat, lon, label) => {
+      const icon = L.divIcon({
+        className: 'route-airport-wrap',
+        html: `<div class="route-airport-pill">${escapeHtml(label)}</div>`,
+        iconSize: [70, 22],
+        iconAnchor: [35, 11]
       });
-      if (!res.ok) return null;
-      const text = await res.text();
-      if (!text) return null;
-      const arr = JSON.parse(text);
-      const first = Array.isArray(arr) ? arr[0] : null;
-      const code = first && first._airport_codes_iata ? first._airport_codes_iata : (first?.airport_codes || null);
-      if (code && code !== 'unknown') {
-        state.routeCache.set(ac.rawCallsign, code);
-        return code;
-      }
-    } catch {}
-    return null;
+      L.marker([lat, lon], { icon, interactive: false, zIndexOffset: 280 }).addTo(routeLineLayer);
+    };
+    makeApMarker(o.latitude, o.longitude, `🛫 ${o.iata_code || o.icao_code || 'Start'}`);
+    makeApMarker(d.latitude, d.longitude, `🛬 ${d.iata_code || d.icao_code || 'Ziel'}`);
   }
 
   /* ---- Data Fetching: ISS, NOAA Polarlicht & Open-Meteo Sky Visibility (100% CORS-free) ---- */
@@ -852,17 +934,103 @@
     state.selectedHex = hex;
     const ac = state.aircraft.find((a) => a.hex === hex);
     if (!ac) return;
+    clearRouteOnMap();
     renderAircraftMarkers();
     renderFlightList();
     renderDetailCard(ac);
     map.panTo([ac.lat, ac.lon], { animate: true, duration: 0.4 });
 
-    // Optional live route lookup
-    el.detRoute.hidden = true;
-    const route = await fetchRouteForAircraft(ac);
-    if (route && state.selectedHex === ac.hex) {
-      el.detRoute.textContent = `🛫 Route: ${route.replace(/-/g, ' → ')}`;
+    // Scroll detail card immediately into view so it's never hidden above a scrolled list!
+    el.detailCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+    // Show immediate loading status for route & aircraft photo
+    el.detPhotoWrap.hidden = true;
+    el.detRoute.hidden = false;
+    el.detRoute.innerHTML = '<div class="detail-route-loading">🛫 Lade Flugroute (Start → Ziel) &amp; Flugzeug-Details…</div>';
+
+    const enriched = await fetchEnrichedFlightData(ac);
+    if (state.selectedHex !== ac.hex) return;
+
+    // 1. Real aircraft photo
+    if (enriched.photo?.src) {
+      el.detPhotoImg.src = enriched.photo.src;
+      el.detPhotoImg.alt = `${ac.callsign} · ${ac.modelName || ''}`;
+      el.detPhotoCredit.textContent = `📸 ${enriched.photo.photographer || 'Foto'}`;
+      el.detPhotoCredit.href = enriched.photo.link || enriched.photo.src;
+      el.detPhotoWrap.hidden = false;
+    }
+
+    // 2. Enriched aircraft details (exact model, manufacturer, registration, country)
+    if (enriched.aircraft) {
+      const info = enriched.aircraft;
+      const fullModel = [info.manufacturer, info.type].filter(Boolean).join(' ') || ac.modelName;
+      const owner = info.registered_owner || ac.airline;
+      const reg = info.registration || ac.reg;
+      el.detSubtitle.textContent = [owner, fullModel, reg ? `Reg. ${reg}` : '', info.registered_owner_country_name || ''].filter(Boolean).join(' · ');
+    }
+
+    // 3. Real Start -> Destination Route + Progress + Map Path
+    const r = enriched.route;
+    if (r && r.origin && r.destination) {
+      const o = r.origin;
+      const d = r.destination;
+      const oCode = o.iata_code || o.icao_code || '—';
+      const dCode = d.iata_code || d.icao_code || '—';
+      const oCity = (o.municipality || o.name || '').split(',').pop().trim() || o.name || '';
+      const dCity = (d.municipality || d.name || '').split(',').pop().trim() || d.name || '';
+
+      let progressHtml = '';
+      let metaText = `${o.name || oCity} → ${d.name || dCity}`;
+      if (Number.isFinite(o.latitude) && Number.isFinite(d.latitude)) {
+        const totalKm = Math.max(1, haversineKm(o.latitude, o.longitude, d.latitude, d.longitude));
+        const remKm = haversineKm(ac.lat, ac.lon, d.latitude, d.longitude);
+        const flownPct = Math.max(2, Math.min(98, Math.round(((totalKm - remKm) / totalKm) * 100)));
+        const speedRef = ac.speedKmh && ac.speedKmh > 120 ? ac.speedKmh : 760;
+        const etaMin = Math.max(1, Math.round((remKm / speedRef) * 60));
+        const etaStr = etaMin >= 60 ? `${Math.floor(etaMin / 60)} Std. ${etaMin % 60} Min.` : `${etaMin} Min.`;
+
+        progressHtml = `
+          <div class="route-progress-track">
+            <div class="route-progress-fill" style="width:${flownPct}%"></div>
+            <span class="route-progress-plane" style="left:${flownPct}%">✈️</span>
+          </div>
+        `;
+        metaText = `Gesamt ${Math.round(totalKm).toLocaleString('de-DE')} km · noch ${Math.round(remKm).toLocaleString('de-DE')} km (~${etaStr})`;
+        drawRouteOnMap(ac, r);
+      }
+
+      el.detRoute.innerHTML = `
+        <div class="route-endpoints">
+          <div class="route-ep">
+            <span class="route-iata">${escapeHtml(oCode)}</span>
+            <span class="route-city">${escapeHtml(oCity)}</span>
+            <span class="route-country">${escapeHtml(o.country_name || '')}</span>
+          </div>
+          <span class="route-arrow-mid">➔</span>
+          <div class="route-ep dest">
+            <span class="route-iata">${escapeHtml(dCode)}</span>
+            <span class="route-city">${escapeHtml(dCity)}</span>
+            <span class="route-country">${escapeHtml(d.country_name || '')}</span>
+          </div>
+        </div>
+        ${progressHtml}
+        <div class="route-meta-row">
+          <span>${escapeHtml(metaText)}</span>
+          ${Number.isFinite(o.latitude) && Number.isFinite(d.latitude) ? '<button type="button" class="route-fit-btn" id="btnFitRoute">🗺️ Ganze Route</button>' : ''}
+        </div>
+      `;
       el.detRoute.hidden = false;
+
+      document.getElementById('btnFitRoute')?.addEventListener('click', () => {
+        const bounds = L.latLngBounds([
+          [o.latitude, o.longitude],
+          [ac.lat, ac.lon],
+          [d.latitude, d.longitude]
+        ]);
+        map.fitBounds(bounds, { padding: [44, 44], maxZoom: 10 });
+      });
+    } else {
+      el.detRoute.innerHTML = `<div class="detail-route-loading">ℹ️ Für ${escapeHtml(ac.callsign)} ist aktuell keine Linien-Route hinterlegt (z. B. Privat-/Charter-/Heli-Flug).</div>`;
     }
   }
 
@@ -870,7 +1038,21 @@
     el.detailCard.hidden = false;
     el.detIcon.textContent = ac.isHeli ? '🚁' : '✈️';
     el.detCallsign.textContent = ac.callsign;
-    el.detSubtitle.textContent = [ac.airline, ac.modelName, ac.reg ? `Reg. ${ac.reg}` : ''].filter(Boolean).join(' · ');
+
+    const cachedInfo = state.aircraftInfoCache.get(ac.hex);
+    if (cachedInfo?.aircraft) {
+      const info = cachedInfo.aircraft;
+      const fullModel = [info.manufacturer, info.type].filter(Boolean).join(' ') || ac.modelName;
+      const owner = info.registered_owner || ac.airline;
+      const reg = info.registration || ac.reg;
+      el.detSubtitle.textContent = [owner, fullModel, reg ? `Reg. ${reg}` : '', info.registered_owner_country_name || ''].filter(Boolean).join(' · ');
+    } else {
+      el.detSubtitle.textContent = [ac.airline, ac.modelName, ac.reg ? `Reg. ${ac.reg}` : ''].filter(Boolean).join(' · ');
+    }
+
+    if (cachedInfo?.route) {
+      drawRouteOnMap(ac, cachedInfo.route);
+    }
 
     const lookAngle = ac.elev !== null && ac.elev > 0 ? `ca. ${ac.elev}° über dem Horizont` : 'am Horizont';
     el.detLook.textContent = `👀 Blick-Tipp von ${state.center.name}: Richtung ${ac.compassLong} (${Math.round(ac.bearing)}°), ${lookAngle} — ${ac.distKm.toFixed(1)} km entfernt.`;
@@ -882,7 +1064,7 @@
       ['Steigen / Sinken', vTrend],
       ['Kurs / Richtung', `${Math.round(ac.track)}° (${compassText(ac.track)})`],
       ['Transponder', ac.squawk ? `Squawk ${ac.squawk}` : '—'],
-      ['Außenluft oben', ac.oat !== null ? `${ac.oat} °C` : `ICAO ${ac.hex.toUpperCase()}`]
+      ac.oat !== null ? ['Außenluft oben', `${ac.oat} °C`] : ['ICAO-Kennung', ac.hex.toUpperCase()]
     ];
 
     el.detGrid.innerHTML = items.map(([k, v]) => `<div><dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd></div>`).join('');
@@ -1087,6 +1269,7 @@
   el.btnCloseDetail.addEventListener('click', () => {
     state.selectedHex = null;
     el.detailCard.hidden = true;
+    clearRouteOnMap();
     renderAircraftMarkers();
     renderFlightList();
   });

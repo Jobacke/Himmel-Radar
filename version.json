@@ -1,6 +1,6 @@
 {
-  "version": "1.0.12",
+  "version": "1.1.0",
   "date": "2026-12-27",
   "name": "Himmel-Radar",
-  "notes": "Deutlich sichtbarer blau pulsierender GPS-Standort-Pin + Orts-Etikett direkt auf der Radar-Karte (bleibt auch beim Wechsel zu MUC/Helis sichtbar)"
+  "notes": "Klick auf jeden Flug zeigt sofort echte Start→Ziel-Flugroute mit Fortschrittsbalken, Restflugzeit, Routenlinie auf der Karte & echtes Flugzeugfoto"
 }
