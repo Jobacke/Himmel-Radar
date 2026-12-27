@@ -33,6 +33,7 @@
     pickMode: false,
     activeTab: 'all', // all | heli | special | low | log
     selectedHex: null,
+    gpsFix: null,
     aircraft: [],
     iss: null,
     kp: null,
@@ -383,14 +384,26 @@
       }).addTo(rangeLayer);
     });
 
+    const gpsNearCenter = state.gpsFix && haversineKm(lat, lon, state.gpsFix.lat, state.gpsFix.lon) < 0.35;
     const centerIcon = L.divIcon({
       className: `radar-center-marker ${state.sweepEnabled ? '' : 'sweep-off'}`,
-      html: '<div class="radar-sweep-arm"></div><div class="radar-center-dot"></div>',
+      html: `<div class="radar-sweep-arm"></div><div class="radar-center-dot"></div>${gpsNearCenter ? '' : `<div class="radar-center-label">📍 ${escapeHtml(state.center.name)}</div>`}`,
       iconSize: [24, 24],
       iconAnchor: [12, 12]
     });
 
     centerMarker = L.marker([lat, lon], { icon: centerIcon, interactive: false, zIndexOffset: 200 }).addTo(rangeLayer);
+
+    // Separate pulsing blue GPS location marker whenever user activated "Mein Standort"
+    if (state.gpsFix && Number.isFinite(state.gpsFix.lat) && Number.isFinite(state.gpsFix.lon)) {
+      const gpsIcon = L.divIcon({
+        className: 'user-gps-marker',
+        html: `<div class="user-gps-pulse"></div><div class="user-gps-dot"></div><div class="user-gps-label">📍 ${escapeHtml(state.gpsFix.name || 'Mein Standort')}</div>`,
+        iconSize: [22, 22],
+        iconAnchor: [11, 11]
+      });
+      L.marker([state.gpsFix.lat, state.gpsFix.lon], { icon: gpsIcon, interactive: false, zIndexOffset: 260 }).addTo(rangeLayer);
+    }
   }
 
   function aircraftSvg(ac) {
@@ -900,11 +913,13 @@
       if (!res.ok) return;
       const d = await res.json();
       const addr = d.address || {};
-      const nice = addr.city || addr.town || addr.village || addr.municipality || addr.county || d.name;
+      const nice = addr.village || addr.town || addr.municipality || addr.suburb || addr.city || addr.county || d.name;
       if (nice) {
         state.center.name = nice;
+        if (state.gpsFix) state.gpsFix.name = nice;
         saveLocation();
         renderPlaces();
+        renderRadarRings();
       }
     } catch {}
   }
@@ -918,6 +933,8 @@
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const { latitude, longitude } = pos.coords;
+        state.gpsFix = { lat: latitude, lon: longitude, name: 'Mein Standort' };
+        el.btnGps?.classList.add('gps-active');
         setRadarCenter(latitude, longitude, 'Mein Standort', true);
         reverseGeocodeName(latitude, longitude);
         showToast('📍 Radar auf deinen Standort zentriert!');

@@ -1,6 +1,6 @@
 {
-  "version": "1.0.11",
-  "date": "2026-12-26",
+  "version": "1.0.12",
+  "date": "2026-12-27",
   "name": "Himmel-Radar",
-  "notes": "Fester ‹ Welt Zurück-Button oben links im Header & Footer (schließt Cockpit oder führt direkt zu welt.vjbackhaus.de)"
+  "notes": "Deutlich sichtbarer blau pulsierender GPS-Standort-Pin + Orts-Etikett direkt auf der Radar-Karte (bleibt auch beim Wechsel zu MUC/Helis sichtbar)"
 }

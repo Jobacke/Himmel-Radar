@@ -575,6 +575,82 @@ button, input {
   box-shadow: 0 0 14px var(--radar-green);
 }
 
+.radar-center-label {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(6, 12, 22, 0.9);
+  border: 1px solid rgba(16, 185, 129, 0.65);
+  color: #a7f3d0;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+
+.user-gps-marker {
+  width: 22px;
+  height: 22px;
+}
+
+.user-gps-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #38bdf8;
+  border: 2.5px solid #ffffff;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.95);
+}
+
+.user-gps-pulse {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.28);
+  border: 1.5px solid rgba(56, 189, 248, 0.85);
+  transform: translate(-50%, -50%);
+  animation: gpsPulseRing 2.1s ease-out infinite;
+}
+
+@keyframes gpsPulseRing {
+  0% { transform: translate(-50%, -50%) scale(0.45); opacity: 0.95; }
+  100% { transform: translate(-50%, -50%) scale(1.65); opacity: 0; }
+}
+
+.user-gps-label {
+  position: absolute;
+  left: 50%;
+  top: -20px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(6, 16, 32, 0.94);
+  border: 1px solid rgba(56, 189, 248, 0.85);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+
+.gps-btn.gps-active {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(56, 189, 248, 0.85);
+  color: #e0f2fe;
+}
+
 .radar-sweep-arm {
   position: absolute;
   left: 50%;
